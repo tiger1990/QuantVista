@@ -99,6 +99,20 @@ portfolio = [
     "cvxpy>=1.5",
     "osqp>=0.6",
 ]
+# ML training stack (QV-088). LightGBM + XGBoost provide the learning-to-rank models `05` §5
+# specifies (LGBMRanker / XGBRanker). Kept OUT of the default install so the API/worker image and
+# the light CI unit job stay lean — `quantvista.ml.training` lazy-imports whichever is selected,
+# exactly as `jobs/sentiment.py` does for FinBERT.
+#
+# Verified 2026-08-08 on macOS 12 x86_64 / py3.13: both install from STOCK wheels once libomp is
+# present (`brew install libomp`) — no source build, no USE_OPENMP=OFF. macOS simply does not ship
+# LLVM's OpenMP runtime; the wheels themselves always matched the platform. CI is Linux, where the
+# manylinux wheels bundle their own OpenMP, so no CI change is needed.
+# Install with `pip install -e .[ml]`.
+ml = [
+    "lightgbm>=4.7",
+    "xgboost>=3.4",
+]
 # Data-lake read path (QV-067). Historical price partitions → Parquet; DuckDB scans them far faster
 # than a multi-year Postgres row scan for analytical sweeps (03 §7). pyarrow gives both the Parquet
 # writer and the LocalFileSystem/S3FileSystem object store (native S3, no boto3). Both ship cp313
@@ -184,6 +198,14 @@ follow_imports = "skip"
 
 [[tool.mypy.overrides]]
 module = ["cvxpy", "cvxpy.*", "osqp", "osqp.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+# LightGBM/XGBoost (QV-088) ship no py.typed and are an optional [ml] extra. Same `follow_imports =
+# skip` treatment as the stacks above, so `mypy` behaves identically on a dev box that has the extra
+# and in the CI job that does not.
+[[tool.mypy.overrides]]
+module = ["lightgbm", "lightgbm.*", "xgboost", "xgboost.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
