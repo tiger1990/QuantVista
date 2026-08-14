@@ -94,6 +94,32 @@ URI recorded on the run.
 > **Non-finite metrics are stored as `null`.** `rank_icir` is genuinely undefined with a single fold
 > or zero IC variance. JSON has no `NaN`, and `jsonb` rejects it — `null` is the honest encoding.
 
+## The promotion rule (QV-089)
+
+A model is promoted only when it **beats the factor composite** on the same bias-controlled
+backtest. The comparison runs through the existing engine via `ml.ranking.MLRankedData`, so QV-063's
+PIT firewall, QV-064's survivorship-free universe and the QV-066 counterfactual guards apply to the
+challenger unchanged — there is deliberately no second backtest path.
+
+Rules run in order and short-circuit (`ml.promotion.evaluate`):
+
+| # | Rule | Why it is where it is |
+|---|---|---|
+| 1 | Leakage controls at least as strict as the champion's | **First, before any metric.** A challenger evaluated at `embargo=0` usually beats one at `embargo=5` *because* it is leakier. Compare metrics first and the gate rewards leakage |
+| 2 | Both metrics present and finite | "Could not evaluate" is a rejection, never a `0.0` that reads as a legitimate loss |
+| 3 | Challenger beats baseline by more than `min_margin` (default 0.05) | `>` not `>=` — a tie does not promote |
+
+Strictness is compared **per control**: a longer embargo does not buy fewer folds, and a different
+`horizon` is not comparable at all (a 63-session label is a different question, not a stricter
+21-session one).
+
+**Primary metric: `information_ratio`** vs the benchmark. It asks "better *risk-adjusted* than what
+we have", which raw return does not — a challenger can beat the baseline purely by taking more risk.
+
+Every decision is recorded in `ml_promotions`, **rejections included**: a log of winners cannot
+answer "why was that model not shipped". At most one champion is live, enforced by a partial unique
+index rather than by application code, because demote-then-promote is a race.
+
 ## Scope
 
 This document covers training and evaluation only. Promotion is QV-089; batch serving is QV-090;
